@@ -74,6 +74,8 @@ T_TABLE = {
     "SUBC":  ( 9068, 12717, 15183, 17649, 20117, 22581, 25045, 20129),
     "DIN":   ( 8735, 12379, 14841, 17300, 19769, 22234, 24692, 19791),
     "DOT":   ( 9148, 12799, 15259, 17718, 20174, 22643, 25114, 20213),
+    "CALL":  ( 8881, 12522, 14980, 17441, 19901, 22365, 24827, 19915),
+    "RET":   ( 9360, 12991, 15443, 17904, 20364, 22798, 25253, 20373),      # CALL + RET minus CALL
 }
 # Anzeigeanteil: Jeder Befehl frischt die Anzeige in 3 Runden auf, BRC/BRZ ohne Sprung in 1,
 # DISP in 4 (wie die Zaehlschritte von RND). Eine Runde kostet 0,394 ms und 0,820 ms je Stelle,
@@ -87,8 +89,6 @@ def _row(dark, rounds=3):
 
 # Nur zum Teil gemessen, die uebrigen Spalten aus dem Anzeigeanteil gerechnet
 T_TABLE.update({
-    "CALL": _row(8881),            # gemessen: aus und Standardanzeige
-    "RET": _row(9374),             # gemessen: CALL + RET, aus und Standardanzeige
     "DISOUT": _row(9314),          # gemessen: nur bei schon dunkler Anzeige
     "DISP": _row(9566, 4),         # gemessen: DISP n bei schon laufender Anzeige mit n Stellen
     "KIN": T_TABLE["DIN"],         # nicht messbar, angenommen wie DIN (dazu das Warten auf die Taste)
