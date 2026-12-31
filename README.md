@@ -10,7 +10,7 @@ Benötigt ein Terminal mit mindestens 80 x 22 Zeichen. Läuft unter Linux, macOS
 
 ## Was er kann
 
-- **Befehlssatz** des 2090 vollständig, mit der am Gerät gemessenen Befehlsdauer: 9,3 ms bei ausgeschalteter Anzeige, länger mit DISP.
+- **Befehlssatz** des 2090 vollständig, mit der am Gerät gemessenen Dauer jedes einzelnen Befehls: im Schnitt 9,3 ms bei ausgeschalteter Anzeige, länger mit DISP, nur 6,4 ms bei BRC und BRZ ohne Sprung. HXDZ, DZHX, MULT und DIV brauchen je nach Zahlen länger (9999 : 1 rund 6 Sekunden), und solange bleibt die Anzeige dunkel. Zwischen den gemessenen Zahlen ist ihre Dauer geschätzt.
 - **Zufallszahlen wie am Gerät:** RND liest einen 12-Bit-Zähler. Er zählt +3 je Befehl (BRC/BRZ ohne Sprung +1, DISP +4) und etwa 210 Schritte/s im Leerlauf, und einige Befehle setzen ihn auf feste Werte. Taste `u` schaltet auf echten Zufall um.
 - **Einschaltzustand wie am Gerät:** RF = F, alle anderen Register 0.
 - **Festprogramme:** PGM 3/4 (Uhr), PGM 5/6.

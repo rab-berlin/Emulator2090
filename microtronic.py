@@ -33,11 +33,77 @@ try:
 except ImportError:          # Linux / macOS
     msvcrt = None
 
-# Zeitmodell in Einheiten von 0,1 ms (ganzzahlig, damit die Phasenlage exakt bleibt)
-T_CMD = 93            # Befehl bei abgeschaltetem Display: 9,3 ms
-T_DISP_FIRST = 37     # erste angezeigte Stelle: +3,7 ms
-T_DISP_MORE = 25      # jede weitere Stelle: +2,5 ms
-T_DEFAULT_DISP = 205  # Standardanzeige ohne DISP (Adresse, Befehl): 20,5 ms
+# Zeitmodell in Mikrosekunden (ganzzahlig, damit die Phasenlage exakt bleibt), gemessen am
+# 31.12.2026 am Geraet mit dem ESP2090 (messreihe-esp2090.csv: 184 gleiche Befehle, 3 Runden,
+# Streuung hoechstens 0,05 ms). Spalten: Anzeige aus, DISP 1-6, Standardanzeige (Adresse, Befehl).
+# BRC / BRZ springen, BRC- / BRZ- springen nicht; HXDZ und DZHX mit 0 (siehe T_HXDZ, T_DZHX).
+T_TABLE = {
+    #          aus  1 Stelle     2      3      4      5      6  Standard
+    "NOP":   ( 9299, 12939, 15398, 17857, 20318, 22772, 25234, 20342),
+    "MOV":   ( 9208, 12851, 15311, 17772, 20233, 22699, 25159, 20247),
+    "MOVI":  ( 9188, 12809, 15245, 17681, 20119, 22557, 24997, 20145),
+    "AND":   ( 9555, 13203, 15658, 18118, 20584, 23044, 25508, 20601),
+    "ANDI":  ( 9583, 13223, 15680, 18142, 20593, 23056, 25511, 20620),
+    "ADD":   ( 9229, 12864, 15321, 17782, 20235, 22699, 25161, 20264),
+    "ADDI":  ( 9180, 12803, 15240, 17680, 20119, 22558, 24998, 20146),
+    "SUB":   ( 9185, 12819, 15272, 17729, 20181, 22638, 25097, 20217),
+    "SUBI":  ( 9159, 12780, 15218, 17657, 20097, 22536, 24975, 20123),
+    "CMP":   ( 9007, 12643, 15094, 17551, 20013, 22468, 24924, 20037),
+    "CMPI":  ( 8963, 12584, 15019, 17455, 19891, 22327, 24764, 19916),
+    "OR":    ( 9210, 12844, 15295, 17746, 20203, 22663, 25122, 20239),
+    "GOTO":  ( 8860, 12493, 14939, 17393, 19858, 22317, 24772, 19885),
+    "BRC":   ( 8924, 12589, 15067, 17545, 20018, 22491, 24964, 20054),
+    "BRC-":  ( 6454,  7670,  8486,  9303, 10120, 10938, 11752, 10131),
+    "BRZ":   ( 8834, 12470, 14921, 17377, 19845, 22300, 24755, 19864),
+    "BRZ-":  ( 6431,  7637,  8449,  9261, 10073, 10886, 11698, 10082),
+    "HXDZ":  (10300, 13921, 16355, 18792, 21229, 23666, 26102, 21252),
+    "DZHX":  (10247, 13868, 16303, 18741, 21178, 23616, 26054, 21204),
+    "RND":   ( 9359, 12997, 15457, 17921, 20385, 22847, 25307, 20393),
+    "TIME":  ( 9588, 13227, 15675, 18130, 20591, 23043, 25506, 20619),
+    "CLEAR": ( 9599, 13236, 15688, 18152, 20607, 23077, 25535, 20623),
+    "STC":   ( 9125, 12795, 15274, 17752, 20224, 22699, 25180, 20252),
+    "RSC":   ( 9030, 12673, 15132, 17594, 20059, 22518, 24978, 20080),
+    "EXRL":  ( 9521, 13164, 15614, 18080, 20539, 23003, 25466, 20563),
+    "EXRM":  ( 9617, 13252, 15714, 18177, 20638, 23099, 25566, 20652),
+    "EXRA":  (10816, 14463, 16923, 19394, 21850, 24307, 26767, 21871),
+    "MAS":   ( 8794, 12441, 14901, 17365, 19835, 22296, 24766, 19856),
+    "INV":   ( 9270, 12896, 15340, 17789, 20237, 22689, 25140, 20270),
+    "SHR":   ( 9129, 12770, 15229, 17692, 20153, 22613, 25076, 20173),
+    "SHL":   ( 9123, 12768, 15229, 17691, 20154, 22617, 25080, 20182),
+    "ADC":   ( 9021, 12663, 15124, 17581, 20043, 22512, 24979, 20072),
+    "SUBC":  ( 9068, 12717, 15183, 17649, 20117, 22581, 25045, 20129),
+    "DIN":   ( 8735, 12379, 14841, 17300, 19769, 22234, 24692, 19791),
+    "DOT":   ( 9148, 12799, 15259, 17718, 20174, 22643, 25114, 20213),
+    "CALL":  ( 8881, 12522, 14980, 17441, 19901, 22365, 24827, 19915),
+    "RET":   ( 9360, 12991, 15443, 17904, 20364, 22798, 25253, 20373),      # CALL + RET minus CALL
+}
+# Anzeigeanteil: Jeder Befehl frischt die Anzeige in 3 Runden auf, BRC/BRZ ohne Sprung in 1,
+# DISP in 4 (wie die Zaehlschritte von RND). Eine Runde kostet 0,394 ms und 0,820 ms je Stelle,
+# mit der Standardanzeige so viel wie mit 4 Stellen und 0,010 ms.
+T_ROUND = (0, 1214, 2034, 2854, 3674, 4494, 5314, 3684)
+
+
+def _row(dark, rounds=3):
+    return tuple(dark + rounds * t for t in T_ROUND)
+
+
+# Nur zum Teil gemessen, die uebrigen Spalten aus dem Anzeigeanteil gerechnet
+T_TABLE.update({
+    "DISOUT": _row(9314),          # gemessen: nur bei schon dunkler Anzeige
+    "DISP": _row(9566, 4),         # gemessen: DISP n bei schon laufender Anzeige mit n Stellen
+    "KIN": T_TABLE["DIN"],         # nicht messbar, angenommen wie DIN (dazu das Warten auf die Taste)
+    "HALT": T_TABLE["NOP"],        # nicht messbar, angenommen
+    "MULT": T_TABLE["NOP"],        # dazu die Rechenzeit, siehe calc_duration
+    "DIV": T_TABLE["NOP"],
+})
+# Rechenzeit, die bei HXDZ, DZHX, MULT und DIV von den Zahlen abhaengt (unabhaengig von der Anzeige).
+# Gemessen sind 0 und 999 (HXDZ, DZHX), 1 x 1 und 999 x 999, 9999 : 1 und 9999 : 99.
+# Dazwischen GESCHAETZT:
+T_HXDZ = 103.33          # je Einheit der Zahl (der Zaehler zaehlt sie auf 0 herunter)
+T_DZHX = 91.0            # ebenso
+T_MULT = (936, 1907)     # fest, dazu je Addition; Additionen = Quersumme des Multiplikanden M0-M5
+T_DIV = (3317, 597.55)   # fest, dazu je Subtraktion; Subtraktionen = Quotient
+T_SLICE = 31000          # laengster Schritt fuer die Geraete (laenger als jeder Befehl ohne Rechenzeit)
 
 # RND-Zaehler (am echten Geraet gemessen, siehe rnd-zaehler-protokoll.md, Messreihen 1-9):
 # 12 Bit, +3 je ausgefuehrtem Befehl (unabhaengig von der Anzeige), ausser: BRC/BRZ ohne Sprung +1,
@@ -185,7 +251,7 @@ class Microtronic:
         self.disp = None           # aktive DISP-Anzeige (n, s): bleibt live bis DISP/DISOUT/HALT
         self.last_cells = None     # zuletzt angezeigte Zellen
         self.steps = 0             # ausgefuehrte Befehle
-        self.time = 0              # simulierte Zeit in 0,1 ms (Beginn des aktuellen Befehls)
+        self.time_us = 0           # simulierte Zeit in Mikrosekunden (Beginn des aktuellen Befehls)
         self.clock = Clock()       # Uhr (Systemzeit, per PGM 3 umstellbar); bleibt bei Reset erhalten
         self.ctr = 0               # RND-Zaehler (12 Bit)
         self.rnd_counter = True    # True: RND liest den Zaehler (wie das Geraet), False: echter Zufall
@@ -214,17 +280,44 @@ class Microtronic:
             self._idle_t = None
 
     # ---- Hilfsfunktionen ----
-    def step_duration(self):
-        """Ausfuehrungsdauer des naechsten Befehls (0,1 ms) je nach Display-Zustand.
+    @property
+    def time(self):
+        """Simulierte Zeit in 0,1 ms (mit Nachkommastellen), Einheit der Geraete und Signale."""
+        return self.time_us / 100
 
-        Display aus: 9,3 ms. Display an: +3,7 ms fuer die erste Stelle, +2,5 ms je weitere.
-        Ohne DISP-Befehl zeigt das Display Adresse und Befehl: 20,5 ms.
+    def step_duration(self):
+        """Ausfuehrungsdauer des naechsten Befehls in Mikrosekunden (Messwerte T_TABLE).
+
+        Sie haengt vom Befehl, vom Display-Zustand vor dem Befehl und bei BRC/BRZ vom Sprung ab,
+        bei HXDZ, DZHX, MULT und DIV ausserdem von den Zahlen (calc_duration).
         """
-        if not self.display_on:
-            return T_CMD
-        if self.disp is None:
-            return T_DEFAULT_DISP
-        return T_CMD + T_DISP_FIRST + T_DISP_MORE * (self.disp[0] - 1)
+        code = self.prog[self.pc]
+        name = disasm(code).split()[0]
+        if name == "BRC" and not self.C or name == "BRZ" and not self.Z:
+            name += "-"
+        col = 0 if not self.display_on else 7 if self.disp is None else self.disp[0]
+        return T_TABLE[name][col] + self.calc_duration(code)
+
+    def calc_duration(self, code):
+        """Von den Zahlen abhaengige Rechenzeit in Mikrosekunden, bei allen anderen Befehlen 0.
+
+        So lange ist die Anzeige dunkel: bei DIV am Geraet beobachtet, bei HXDZ, DZHX und MULT
+        daraus geschlossen, dass diese Zeit nicht von der Zahl der Stellen abhaengt.
+        """
+        R, M = self.R, self.M
+        if code == 0xF03:                                  # HXDZ
+            v = (R[0xF] << 8) | (R[0xE] << 4) | R[0xD]
+            return round(v * T_HXDZ) if v <= 0x3E7 else 0
+        if code == 0xF04:                                  # DZHX
+            return round((R[0xF] * 100 + R[0xE] * 10 + R[0xD]) * T_DZHX)
+        if code == 0xF0B:                                  # MULT
+            w, m = self.dec(R, 0, 5), self.dec(M, 0, 5)
+            n = 0 if w is None or m is None else sum(M[0:6])
+            return T_MULT[0] + n * T_MULT[1]
+        if code == 0xF0C:                                  # DIV
+            w, m = self.dec(R, 0, 3), self.dec(M, 0, 3)
+            return round(T_DIV[0] + (m // w if w and m is not None else 0) * T_DIV[1])
+        return 0
 
     def default_cells(self):
         """Standardanzeige ohne DISP: aktuell ausgefuehrte Adresse, Leerstelle, Befehl."""
@@ -284,7 +377,7 @@ class Microtronic:
         self.disp = None
         self.last_cells = None
         self.steps = 0
-        self.time = 0
+        self.time_us = 0
         self.halted = False
         self.error = None
         self.din_pos = 0
@@ -462,11 +555,13 @@ class Microtronic:
             if cells != self.last_cells:
                 self.emit(cells)
         self.ctr = (self.ctr + ctr_step) & 0xFFF   # nach dem Befehl (Sonderbefehle setzen ihn vorher)
-        self.time += dur
-        for per in self.peripherals:         # Geraete mit eigener Zeit (ESP) bis Befehlsende laufen lassen
-            tick = getattr(per, "tick", None)
-            if tick:
-                tick(self.time)
+        end = self.time_us + dur
+        while self.time_us < end:            # Geraete mit eigener Zeit (ESP) bis Befehlsende laufen lassen,
+            self.time_us = min(end, self.time_us + T_SLICE)      # bei langen Rechnungen in Scheiben
+            for per in self.peripherals:
+                tick = getattr(per, "tick", None)
+                if tick:
+                    tick(self.time)
         self.pc = nxt
         return not self.halted
 
@@ -1258,8 +1353,8 @@ class ScriptRunner:
         self.asyncio.sleep = lambda sec: _Sleep(sec * 1000)
         self.asyncio.CancelledError = ScriptCancelled
         t = types.ModuleType("time")
-        t.ticks_ms = lambda: self.now // 10
-        t.ticks_us = lambda: self.now * 100
+        t.ticks_ms = lambda: int(self.now) // 10
+        t.ticks_us = lambda: round(self.now * 100)
         t.ticks_diff = lambda a, b: a - b
         t.ticks_add = lambda a, b: a + b
         t.sleep = t.sleep_ms = t.sleep_us = lambda *a: None      # die Pruefung verbietet sie
@@ -1800,9 +1895,10 @@ class Keyboard:
 #   7 Nim-Spiel: Befehlsliste (Zahlen oder 3-stellige Hex-Strings), wird nachgereicht
 FIXED_PROGRAMS = {}
 
-# Tempo = Faktor auf die Originalzeit (9,3 ms + Display-Zuschlag je Befehl); 0 = max
+# Tempo = Faktor auf die gemessene Originalzeit je Befehl (T_TABLE); 0 = max
 SPEEDS = [0, 20, 10, 5, 2, 1, 0.5, 0.25, 0.1, 0.05, 0.01]
 SPEED_ORIGINAL = SPEEDS.index(1)
+DARK_MIN = 0.03          # s: kuerzere Dunkelphasen beim Rechnen zeigt das Terminal nicht
 
 # Untere Matrix-Begrenzung: ASCII kennt kein hochliegendes waagerechtes Zeichen,
 # daher der Macron (U+00AF); ASCII-Ersatz: "-"
@@ -1884,6 +1980,7 @@ class Emulator:
         self.override = None
         self.msg = "Willkommen!  l = Laden, ? = Hilfe - oder Befehle direkt eintippen"
         self.running = False
+        self.calculating = False      # HXDZ, DZHX, MULT, DIV rechnen gerade: Anzeige dunkel
         self.paused = False           # Pause im Programmlauf (Leertaste): alles steht, auch Zeit und Zaehler
         self.taster_arrow = list(ARROWS)   # Pfeiltaste je Taster 1-4 (None = nicht angeschlossen),
                                            # bleibt bei Reset erhalten
@@ -1935,6 +2032,8 @@ class Emulator:
 
     # ------------------------------------------------------------------ Anzeige
     def cells(self):
+        if self.calculating:
+            return [" "] * 6
         if self.override is not None:
             return self.override
         c = self.cpu
@@ -2726,9 +2825,14 @@ class Emulator:
                     if self.pause_wait():
                         break
                     deadline = time.monotonic()      # nach der Pause nicht aufholen
-                t0 = cpu.time
+                t0 = cpu.time_us
                 if cpu.disp is None and cpu.display_on:
                     cpu.show_default()           # ohne DISP: ausgefuehrte Adresse + Befehl
+                # HXDZ, DZHX, MULT, DIV: solange gerechnet wird, bleibt die Anzeige dunkel
+                calc = cpu.calc_duration(cpu.prog[cpu.pc]) / 1000000 / self.delay if self.delay else 0
+                if cpu.display_on and calc >= DARK_MIN:
+                    self.calculating = True
+                    self.render()
                 try:
                     ok = cpu.step()
                 except HaltRequest:
@@ -2740,14 +2844,20 @@ class Emulator:
                 if not ok:
                     break
                 if self.delay:               # Soll-Dauer = Originalzeit / Faktor
-                    deadline += (cpu.time - t0) / 10000 / self.delay
+                    deadline += (cpu.time_us - t0) / 1000000 / self.delay
                     if deadline - time.monotonic() < -0.1:   # Rechner hinkt hinterher: nicht aufholen
                         deadline = time.monotonic()
                     stop = False
+                    light = deadline - (cpu.time_us - t0) / 1000000 / self.delay + calc
                     while True:              # in Scheiben warten: Tasten bleiben bedienbar
                         wait = deadline - time.monotonic()
+                        if self.calculating and light <= time.monotonic():
+                            self.calculating = False
+                            self.render()
                         if wait <= 0:
                             break
+                        if self.calculating:
+                            wait = min(wait, max(0, light - time.monotonic()))
                         time.sleep(min(wait, 0.05))
                         if self.poll_keys():
                             stop = True
@@ -2759,6 +2869,7 @@ class Emulator:
                     deadline = time.monotonic()
                 self.render(force=False)
         finally:
+            self.calculating = False
             self.running = False
             self.paused = False
             cpu.live = False
