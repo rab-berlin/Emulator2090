@@ -717,7 +717,7 @@ PALETTE_NAMES = ("schwarz", "rot", "orange", "gelb", "gruen", "tuerkis", "blau",
 
 class LedMatrix:
     """8x8-LED-Matrix am ESP2090-Studio als Peripherie (Protokoll wie esp2090-firmware,
-    docs/Matrix-Protokoll.md Version 16: auch ACK 9 Kreis/Raute und LED rotation).
+    docs/Matrix-Protokoll.md Version 17: auch ACK 9 Kreis/Raute und LED rotation).
 
     Zwei Ebenen mit je 64 Eintraegen, Index y*8 + x (x = Spalte 0 links, y = Zeile 0 unten):
     bits (Pixel an/aus) und colors (Farbnummer 0-15 der Palette, anfangs 1 = rot).
@@ -892,36 +892,30 @@ class LedMatrix:
                 err += dx
                 y += sy
 
-    def _circle(self, r, art, filled, raute):
-        """ACK 9: Kreis (Mittelpunkt-Verfahren) oder Raute (|dx| + |dy| = r) um Cursor 1, wie
-        matrix_draw.py der Firmware. Jedes Pixel einmal; was ausserhalb liegt, faellt weg."""
-        rand = set()
-        if raute:
-            for a in range(r + 1):
-                b = r - a
-                rand.update(((a, b), (-a, b), (a, -b), (-a, -b)))
-        x, y, d = r, 0, 1 - r
-        while x >= y and not raute:
-            for a, b in ((x, y), (y, x)):
-                rand.update(((a, b), (-a, b), (a, -b), (-a, -b)))
-            y += 1
-            if d < 0:
-                d += 2 * y + 1
-            else:
-                x -= 1
-                d += 2 * (y - x) + 1
-        if filled:                            # je Zeile vom linken bis zum rechten Rand
-            breite = {}
-            for a, b in rand:
-                if breite.get(b, -1) < a:
-                    breite[b] = a
-            punkte = [(a, b) for b in breite for a in range(-breite[b], breite[b] + 1)]
-        else:
-            punkte = rand
-        for a, b in punkte:
-            px, py = self.c1x + a, self.c1y + b
-            if 0 <= px < 8 and 0 <= py < 8:
-                self._apply(py * 8 + px, art)
+    def _circle(self, d, art, filled, raute):
+        """ACK 9: Kreis oder Raute mit Durchmesser d (1 = Punkt, 0 = nichts), wie matrix_draw.py
+        der Firmware ab v1.21. Ungerade: Mitte auf Cursor 1; gerade: eine halbe LED weiter rechts
+        und oben. Gerechnet wird in halben LED-Abstaenden. Was ausserhalb liegt, faellt weg."""
+        if not d:
+            return
+        g = 1 - (d & 1)
+        limit = max(0, d * d - 2)
+
+        def width(b):                         # groesster Abstand a in Zeile b, < 0: leer
+            if raute:
+                return d - b
+            a = d
+            while a >= 0 and a * a + b * b > limit:
+                a -= 1
+            return a
+
+        for y in range(8):
+            b = abs(2 * (y - self.c1y) - g)
+            w, outer = width(b), width(b + 2)
+            for x in range(8):
+                a = abs(2 * (x - self.c1x) - g)
+                if a <= w and (filled or a + 2 > w or a > outer):
+                    self._apply(y * 8 + x, art)
 
     def _shift(self, r):
         d, wrap = r & 3, r & 8
@@ -984,7 +978,7 @@ class LedMatrix:
                 else:
                     self._rect(art, ack == 6)
             return art != 0
-        if ack == 9:                          # r, a: Kreis/Raute um Cursor 1, a+4 gefuellt, a+8 Raute
+        if ack == 9:                          # d, a: Kreis/Raute, Durchmesser d, a+4 gefuellt, a+8 Raute
             v = data[1]
             self._circle(data[0] & 15, v & 3, v & 4, v & 8)
             return (v & 3) != 0
