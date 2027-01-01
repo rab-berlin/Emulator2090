@@ -710,9 +710,17 @@ PALETTE = ((0, 0, 0), (10, 0, 0), (10, 4, 0), (10, 10, 0), (0, 8, 0), (0, 8, 6),
            (6, 0, 10), (10, 0, 6), (10, 10, 10), (3, 0, 0), (0, 3, 0), (0, 0, 3), (3, 3, 0),
            (10, 3, 3), (3, 3, 3))
 COLOR_NAMES = {"schwarz": 0, "rot": 1, "orange": 2, "gelb": 3, "gruen": 4, "tuerkis": 5,
-               "blau": 6, "violett": 7, "magenta": 8, "weiss": 9}   # setColors (Firmware)
+               "blau": 6, "violett": 7, "magenta": 8, "weiss": 9, "dunkelrot": 10,
+               "dunkelgruen": 11, "dunkelblau": 12, "oliv": 13}   # setColors (Firmware); 14, 15 frei
 PALETTE_NAMES = ("schwarz", "rot", "orange", "gelb", "gruen", "tuerkis", "blau", "violett",
-                 "magenta", "weiss", "dunkelrot", "dunkelgruen", "dunkelblau", "oliv", "rosa", "grau")
+                 "magenta", "weiss", "dunkelrot", "dunkelgruen", "dunkelblau", "oliv", "frei (rosa)", "frei (grau)")
+
+
+def color_number(c):
+    """Farbe aus setColors: Name oder Nummer 0-15; alles andere wird 0 (schwarz), wie die Firmware."""
+    if isinstance(c, int):
+        return c if 0 <= c < 16 else 0
+    return COLOR_NAMES.get(c, 0)
 
 
 class LedMatrix:
@@ -835,13 +843,13 @@ class LedMatrix:
 
     # ---- Userscripts (setColors, setPalette, np)
     def set_colors(self, names):
-        """64 Farbnamen, oberste Zeile zuerst. Unbekannte Namen = 0 (schwarz).
+        """64 Farben (Namen oder Nummern 0-15), oberste Zeile zuerst. Unbekanntes = 0 (schwarz).
         Aendert nur die Farbebene; sichtbar mit dem naechsten Neuaufbau (wie die Firmware)."""
         if len(names) != 64:
             return False
         for y in range(8):
             for x in range(8):
-                self.colors[y * 8 + x] = COLOR_NAMES.get(names[(7 - y) * 8 + x], 0)
+                self.colors[y * 8 + x] = color_number(names[(7 - y) * 8 + x])
         return True
 
     def set_palette(self, index, rgb):
