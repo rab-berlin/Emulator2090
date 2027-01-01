@@ -835,13 +835,13 @@ class LedMatrix:
 
     # ---- Userscripts (setColors, setPalette, np)
     def set_colors(self, names):
-        """64 Farbnamen, oberste Zeile zuerst. Unbekannte Namen = 0 (schwarz)."""
+        """64 Farbnamen, oberste Zeile zuerst. Unbekannte Namen = 0 (schwarz).
+        Aendert nur die Farbebene; sichtbar mit dem naechsten Neuaufbau (wie die Firmware)."""
         if len(names) != 64:
             return False
         for y in range(8):
             for x in range(8):
                 self.colors[y * 8 + x] = COLOR_NAMES.get(names[(7 - y) * 8 + x], 0)
-        self.redraw()
         return True
 
     def set_palette(self, index, rgb):
